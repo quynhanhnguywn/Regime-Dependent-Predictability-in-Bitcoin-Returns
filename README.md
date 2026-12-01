@@ -1,5 +1,9 @@
 # Regime-Dependent-Predictability-in-Bitcoin-Returns
 
+## Forecasting response update
+
+For next-day prediction, use `prepared_data/bitcoin_forecasting_data.csv` and response `target_next_day_return`, not the current-row `Log return`. Forecasts are made after the origin-date daily close for the next calendar day. `forecasting_schema.json` lists the allowed predictors and excluded date/response fields. The feature-only `bitcoin_engineered_features.csv` is preserved. Run `Feature_Engineering.py` to regenerate both. See `FORECASTING_TARGET_UPDATE_LOG.md` for details and validation. Existing references below to Log return as the target describe the earlier contemporaneous setup.
+
 ## Dataset sourses:
 
 * **Downloaded data range**: 09/17/2021 - 09/17/2026
@@ -16,7 +20,7 @@
 ### Base Market Data & Macro Indicators
 
 * **DGS1**: 1-Year Treasury Constant Maturity Rate; risk-free interest rate benchmark obtained from FRED. 
-Since the rate becomes available by 6PM ET and Bitcoin update closing price at 7PM ET, DSG1 is shifted one day prior to prevent look-ahead bias.
+DGS1 is aligned using an explicitly assumed next-Board-business-day availability date, then carried forward to Bitcoin calendar dates. The Board holiday calendar includes January 9, 2025. This is a conservative modeling proxy, not verified historical release timing or a guarantee of unrevised real-time data. Rates stay in percent. See DGS1_UPDATE_LOG.md for implementation details.
 * **Open**: Bitcoin's opening price at the start of the trading day (00:00 UTC).
 * **High**: Peak price reached by Bitcoin during the 24-hour trading session.
 * **Low**: Lowest price recorded for Bitcoin during the 24-hour trading session.
@@ -67,3 +71,7 @@ Since the rate becomes available by 6PM ET and Bitcoin update closing price at 7
 ## Data Quality:
 
 After feature engineering from raw Bitcoin data, Bitcoin and DSG1 are merged according to calendar date. The first 100 observation dates used for initializing engineered features are dropped. There are 35 columns and 1726 rows. Observation date is unique, sorted, and consecutive. There is only DSG1 column records 546 missing values due to weekends and holidays.
+
+## DGS1 preparation update
+
+Run `python Feature_Engineering.py` from any working directory. It reads saved files in `Data` and writes results into `prepared_data`. All original Bitcoin feature formulas are preserved. The full daily file retains initialization missing values. The thesis file retains the original 100-day initialization rule and adds `rate_observation_date` and `rate_available_date`. Original row/column and missing-value counts above describe the earlier version; use `prepared_data/validation_log.txt` for current counts.
