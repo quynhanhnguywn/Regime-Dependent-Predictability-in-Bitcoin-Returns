@@ -1,17 +1,16 @@
-import yfinance as yf
-import pandas as pd 
-import numpy as np
-from sklearn.preprocessing import StandardScaler
-import ruptures as rpt
-import matplotlib.pyplot as plt
+import pandas as pd # pyright: ignore[reportMissingModuleSource]
+import numpy as np # pyright: ignore[reportMissingImports, reportMissingModuleSource]
 from pathlib import Path
 
-# Get Bitcoin
-ticker = ["BTC-USD"]
-
-# Fetch historical prices
-raw_data = yf.download(ticker, start="2021-09-17", end="2026-09-17")
-df_bitcoin = raw_data.dropna().copy()
+# Read the saved Bitcoin snapshot so reruns use identical source observations.
+BASE_DIR = Path(__file__).resolve().parent
+from dgs1_alignment import align_dgs1
+OUTPUT_DIR = BASE_DIR / "prepared_data"
+OUTPUT_DIR.mkdir(exist_ok=True)
+raw_data = pd.read_csv(BASE_DIR / "Data" / "BTC-USD.csv", header=[0, 1], skiprows=[2], index_col=0)
+raw_data.index = pd.to_datetime(raw_data.index)
+raw_data.index.name = "Date"
+df_bitcoin = raw_data.copy()
 
 # Create log return
 df_bitcoin["Log return"] = np.log(df_bitcoin["Close"]) - np.log(df_bitcoin["Close"].shift(1))
@@ -101,20 +100,19 @@ df_bitcoin["ROC_12"] = df_bitcoin["Close"].pct_change(periods=12)
 df_dgs['observation_date'] = pd.to_datetime(df_dgs['observation_date'])
 df_bitcoin.index = pd.to_datetime(df_bitcoin.index)
 
-# Merge two datasets
-df = pd.merge(
-    df_dgs, 
-    df_bitcoin, 
-    left_on='observation_date', 
-    right_index=True, 
-    how='outer'
-)
+# Match each Bitcoin date to the latest rate available under the proxy.
+# This replaces the outer merge and row shift, which left weekend gaps.
+df, rate_schedule = align_dgs1(df_bitcoin, df_dgs)
+rate_schedule.to_csv(OUTPUT_DIR / "dgs1_availability_schedule.csv", index=False)
+# Preserve the full daily history, including initialization and initial rate NAs.
+df.to_csv(OUTPUT_DIR / "bitcoin_daily_features.csv", index=False)
 
-# Drop rows where 'Volatility_100_days' is missing
-df = df.dropna(subset=['Volatility_100_days'])
-
-# DSG 1 day prior
-df["DGS1"] = df["DGS1"].shift(1)
+# Retain Nguyen's original 100-day initialization rule for her thesis dataset.
+df = df.dropna(subset=['Volatility_100_days']).copy()
+assert df["DGS1"].notna().all(), "Unresolved rates after initialization"
+assert df['observation_date'].is_unique
+assert df['observation_date'].is_monotonic_increasing
+assert df['observation_date'].diff().dropna().eq(pd.Timedelta(days=1)).all()
 
 print("\n ----------- FINAL MARGED DATASET BASED ON DATE --------- \n", df.head())
 print("\n ----------- SUMMARY ----------- \n", df.info())
@@ -135,5 +133,17 @@ is_sorted = df['observation_date'].is_monotonic_increasing
 print(f"Unique:      {is_unique}")
 print(f"Sorted:      {is_sorted}")
 print(len(df))
-df.to_csv("bitcoin_engineered_features.csv", index=False)
+df.to_csv(OUTPUT_DIR / "bitcoin_engineered_features.csv", index=False)
+# Keep the feature-only file intact and export a separate labeled forecast file.
+from forecast_target import write_forecasting_data
+write_forecasting_data(df, OUTPUT_DIR)
+report = [
+    "DGS1 alignment validation",
+    f"Rows: {len(df)}",
+    f"Date range: {df['observation_date'].min().date()} to {df['observation_date'].max().date()}",
+    f"Missing DGS1 after initialization: {df['DGS1'].isna().sum()}",
+    "PASS: unique, sorted, consecutive calendar dates; rate availability <= row date",
+    "Availability uses a next-Board-business-day proxy, not verified release timestamps.",
+]
+(OUTPUT_DIR / "validation_log.txt").write_text("\n".join(report) + "\n", encoding="utf-8")
 

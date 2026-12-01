@@ -1,0 +1,6 @@
+DGS1 alignment validation
+Rows: 1726
+Date range: 2021-12-26 to 2026-09-16
+Missing DGS1 after initialization: 0
+PASS: unique, sorted, consecutive calendar dates; rate availability <= row date
+Availability uses a next-Board-business-day proxy, not verified release timestamps.

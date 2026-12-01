@@ -1,0 +1,4 @@
+PASS: 1725 labeled origins, 34 allowed predictors.
+PASS: target equals next day's return and next/current close log ratio.
+PASS: every target is exactly one calendar day after origin; no future rate used.
+Terminal origin 2026-09-16 excluded because its next close is not supplied.
